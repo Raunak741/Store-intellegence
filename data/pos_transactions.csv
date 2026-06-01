@@ -1,0 +1,3 @@
+store_id,transaction_id,timestamp,basket_value_inr
+STORE_BLR_002,TXN_991,2026-04-10T20:12:00Z,1500.00
+STORE_BLR_002,TXN_992,2026-04-10T20:14:00Z,850.00

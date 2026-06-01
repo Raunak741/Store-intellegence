@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Apex Store Intelligence Live Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; margin: 30px; }
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .card { background: #1e293b; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        h2 { color: #38bdf8; margin-top: 0; }
+        .metric-value { font-size: 2.5rem; font-weight: bold; color: #f1f5f9; }
+    </style>
+</head>
+<body>
+    <h1>Apex Retail Live Analytics Dashboard</h1>
+    <hr style="border-color: #334155; margin-bottom: 30px;">
+    
+    <div class="grid">
+        <div class="card">
+            <h2>Store Capacity Status</h2>
+            <div id="visitor-count" class="metric-value">Loading...</div>
+        </div>
+        <div class="card">
+            <h2>Conversion Rate Balance</h2>
+            <div id="conversion-rate" class="metric-value">Loading...</div>
+        </div>
+        <div class="card">
+            <h2>Active Threat Vector</h2>
+            <div id="anomaly-alert" style="color: #f43f5e; font-weight: bold;">Scanning...</div>
+        </div>
+    </div>
+
+    <script>
+        async function fetchMetrics() {
+            try {
+                const res = await fetch('/stores/STORE_BLR_002/metrics');
+                const data = await res.json();
+                document.getElementById('visitor-count').innerText = data.unique_visitors;
+                document.getElementById('conversion-rate').innerText = (data.conversion_rate * 100).toFixed(1) + "%";
+                
+                const anomRes = await fetch('/stores/STORE_BLR_002/anomalies');
+                const anomData = await anomRes.json();
+                if(anomData.length > 0) {
+                    document.getElementById('anomaly-alert').innerText = anomData[0].anomaly_type + " - " + anomData[0].suggested_action;
+                }
+            } catch (err) {
+                console.error("Dashboard error:", err);
+            }
+        }
+        setInterval(fetchMetrics, 2000); // 2-second live refresh rate 
+        fetchMetrics();
+    </script>
+</body>
+</html>

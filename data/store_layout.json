@@ -1,0 +1,8 @@
+{
+  "store_id": "STORE_BLR_002",
+  "zones": [
+    {"zone_id": "ENTRY", "camera_coverage": "CAM_ENTRY_01"},
+    {"zone_id": "MAIN_FLOOR", "camera_coverage": "CAM_FLOOR_01"},
+    {"zone_id": "BILLING", "camera_coverage": "CAM_BILLING_01"}
+  ]
+}
