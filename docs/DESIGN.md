@@ -1,60 +1,240 @@
 # System Architecture
 
 ## Overview
-The architecture is designed as a modular, decoupled data pipeline optimized for real-time edge intelligence. It ingests raw CCTV video feeds, applies deep learning-based object detection and tracking, structures spatial-temporal states into unified events, and exposes an asynchronous API to power an analytical dashboard.
 
+The system is designed as a complete pipeline that converts raw CCTV footage into business insights that store managers can actually use.
+
+Instead of treating video processing and analytics as separate problems, the architecture connects them into a single flow. The detection layer observes customer movement, converts those observations into structured events, and sends them to the API. The API then calculates metrics, identifies anomalies, and exposes the results through REST endpoints and a live dashboard.
+
+The overall flow is:
+
+```text
+Raw CCTV Video
+      │
+      ▼
+YOLOv8n Detection + Tracking
+      │
+      ▼
+Structured Behavioral Events
+      │
+      ▼
+Event Ingestion Layer
+      │
+      ▼
+Metrics & Analytics Engine
+      │
+      ▼
+FastAPI Endpoints
+      │
+      ▼
+Live Dashboard
 ```
-[Raw CCTV Feed] ──> [YOLOv8n + ByteTrack (1 FPS)] ──> [Structured Events]
-                                                             │
-[Live HTML Dashboard] <── (2s Polling) <── [FastAPI API] <───┘
-```
+
+The goal of this architecture is to keep each component focused on a single responsibility. This makes the system easier to maintain, test, and extend in the future.
 
 ---
 
-## Components
+# 1. Detection Layer
 
-### 1. Detection Layer
-* **Stack:** YOLOv8n + ByteTrack
-* **Implementation:** Processes incoming frames at a throttled rate of 1 Frame Per Second (FPS). Downsampling from traditional 30 FPS to 1 FPS drastically cuts compute overhead by 96.6% while perfectly preserving macro-level visitor dynamics (e.g., foot traffic patterns, dwell times, and zone occupancy) that do not require millisecond-level precision.
+### Technologies
 
-### 2. Event Schema
-* **Structure:** Implements a unified telemetry schema payload tracking critical properties like `visitor_id`, `zone_id`, `entry_timestamp`, `exit_timestamp`, and an extensible `metadata` object. This decouples downstream analytical systems from the raw tracking engine, turning unstructured pixels into relational state telemetry.
+* YOLOv8n
+* Object Tracking
+* OpenCV
 
-### 3. Intelligence API
-* **Stack:** FastAPI
-* **Implementation:** Outlines a high-performance, asynchronous web layer exposing 6 specialized endpoints (covering live occupancy metrics, spatial heatmaps, historical ingress/egress trends, staff logs, conversion calculations, and pipeline health checks).
+### Purpose
 
-### 4. Dashboard
-* **Stack:** Light HTML5 / TailwindCSS / Vanilla JavaScript
-* **Implementation:** A low-latency consumer interface utilizing asynchronous client-side polling with a strict 2-second interval. This ensures real-time operational observability without introducing the persistent connection management overhead of WebSockets.
+The detection layer is responsible for understanding what is happening inside the store.
+
+The CCTV footage is processed frame by frame and every detected person is assigned a tracking ID. This allows the system to follow visitors as they move between different areas of the store.
+
+Instead of processing every single frame, the pipeline analyzes the video at a lower rate. Customer behavior such as entering a store, visiting a zone, or standing in a billing queue happens over several seconds, so processing fewer frames significantly reduces computation while still preserving the information needed for business analytics.
+
+The output of this layer is not video. Its output is structured events such as:
+
+* ENTRY
+* EXIT
+* ZONE_ENTER
+* ZONE_EXIT
+* ZONE_DWELL
+* BILLING_QUEUE_JOIN
+
+This separates the computer vision logic from the business logic and makes the rest of the system independent of the underlying detection model.
 
 ---
 
-## AI-Assisted Decisions
+# 2. Event Processing Layer
 
-### 1. Staff Detection Threshold
-* **Options Considered:** Uniform Color Segmentation (via HSV Color Space), Position-Based Spatial Heuristics
-* **AI Suggestion:** Use uniform color detection via HSV thresholding to isolate staff uniform colors.
-* **Decision:** **Position-Based Spatial Heuristics**
+### Purpose
 
-#### Rationale
-* **Environmental Resilience:** Color-space thresholding (HSV) is notoriously fragile under dynamic indoor lighting environments, suffering from color shifts due to shadows, seasonal ambient light changes, or minor variations in uniform fabrics. 
-* **Zero Processing Overhead:** Instead of introducing a secondary image processing layer to parse color histograms for every detected bounding box, the position-based heuristic leverages structural environmental invariants. Staff members naturally occupy predictable, stationary spatial zones (e.g., service counters, cash registers) for extended periods. Filtering by coordinate boundaries and dwell time thresholds accurately isolates staff from transient customers with zero computer vision overhead.
+The event layer acts as the bridge between video understanding and analytics.
 
-### 2. Re-Entry Matching
-* **Options Considered:** Deep Appearance Embeddings (e.g., OSNet), Spatial IoU-Based Bounding Box Matching
-* **AI Suggestion:** Deploy a Re-Identification (Re-ID) neural network model like OSNet to match appearance vectors.
-* **Decision:** **Spatial IoU-Based Bounding Box Matching**
+Once a customer action is detected, it is converted into a standard event format containing information such as:
 
-#### Rationale
-* **Compute Constraints:** Deep learning Re-ID models introduce immense inference latency, requiring heavy floating-point operations to extract and compare feature maps. This would immediately bottleneck our 1 FPS pipeline on low-tier edge infrastructure.
-* **Spatial Continuity:** Because the cameras are completely static and fixed, frame-to-frame spatial continuity is highly preserved even at 1 FPS. Intersection-over-Union (IoU) matching of bounding boxes across sequential temporal windows offers near-instantaneous $O(1)$ validation, keeping track trajectories unbroken without the massive resource allocation required by deep embedding spaces.
+* Visitor ID
+* Store ID
+* Camera ID
+* Event Type
+* Timestamp
+* Zone Information
+* Confidence Score
 
-### 3. Conversion Rate Formula
-* **Options Considered:** Multi-Session Graph Window Correlation, 5-Minute Temporal Look-Back Window
-* **AI Suggestion:** Implement a session-window correlation graph to track complex, extended customer paths before matching to sales data.
-* **Decision:** **5-Minute Temporal Look-Back Window**
+I chose this approach because downstream systems should not need to understand bounding boxes, image coordinates, or tracking algorithms.
 
-#### Rationale
-* **Pipeline Simplicity & Low Memory Footprint:** Complex session graphs require maintaining large, volatile, long-running global states in memory and handling complex out-of-order edge cases. 
-* **Pragmatic Analytical Approximation:** Analyzing local customer behavior shows a high probability matching window between zone entry/dwell patterns and point-of-sale transactions. A strict 5-minute rolling look-back window discretizes this temporal correlation seamlessly. It meets product reporting requirements with predictable, lightweight state lookups, yielding high-accuracy conversion metrics without over-engineering the state machine.
+Instead, they work with meaningful business events.
+
+For example:
+
+```json
+{
+  "visitor_id": "VIS_23",
+  "event_type": "ZONE_ENTER",
+  "zone_id": "BILLING"
+}
+```
+
+This makes the API cleaner and allows future improvements to the detection layer without changing the analytics layer.
+
+---
+
+# 3. Intelligence API
+
+### Technology
+
+* FastAPI
+
+### Purpose
+
+The API is the central component of the system.
+
+Its responsibility is to receive events, maintain visitor sessions, calculate store metrics, and expose analytics through REST endpoints.
+
+The API provides:
+
+* Event ingestion
+* Visitor metrics
+* Funnel analysis
+* Heatmap generation
+* Anomaly detection
+* Health monitoring
+
+I selected FastAPI because it is lightweight, easy to develop with, and provides automatic API documentation through Swagger.
+
+Another advantage is that the request and response models can be validated automatically using Pydantic, which reduces the chance of invalid event data entering the system.
+
+---
+
+# 4. Analytics Engine
+
+### Purpose
+
+The analytics engine transforms raw events into useful business metrics.
+
+This is where customer behavior becomes actionable information.
+
+Examples include:
+
+* Total Visitors
+* Conversion Rate
+* Average Zone Dwell Time
+* Queue Depth
+* Abandonment Rate
+
+The engine continuously updates these values whenever new events arrive.
+
+For conversion rate calculation, visitor sessions are correlated with POS transactions using a rolling time window. This allows the system to estimate which visitors completed purchases without requiring customer identity information.
+
+---
+
+# 5. Dashboard Layer
+
+### Technologies
+
+* HTML
+* Tailwind CSS
+* JavaScript
+
+### Purpose
+
+The dashboard provides a simple way to observe the system in real time.
+
+Instead of querying API endpoints manually, users can see key metrics updating automatically.
+
+The dashboard polls the API every few seconds and refreshes the displayed values.
+
+This approach was chosen over WebSockets because it is simpler to implement, easier to debug, and more than sufficient for the update frequency required in this challenge.
+
+---
+
+# AI-Assisted Decisions
+
+## 1. Staff Detection
+
+### Options Considered
+
+* Uniform color detection
+* Position-based rules
+
+### AI Suggestion
+
+Use color detection to identify staff uniforms.
+
+### Final Decision
+
+Position-based heuristics.
+
+### Why
+
+During testing, color-based approaches were sensitive to lighting changes and camera quality.
+
+Instead, I observed that staff members usually remain in specific areas such as billing counters for long periods of time.
+
+Using location and behavior patterns produced more stable results while keeping the implementation simple.
+
+---
+
+## 2. Re-Entry Handling
+
+### Options Considered
+
+* Deep Re-ID models
+* Tracking-based matching
+
+### AI Suggestion
+
+Use a dedicated Re-ID model.
+
+### Final Decision
+
+Tracking-based matching.
+
+### Why
+
+Re-ID models can improve accuracy but require additional computation and model management.
+
+For this challenge, the cameras are fixed and visitors move predictably through the scene.
+
+Maintaining tracking continuity was sufficient for handling most re-entry cases while keeping the pipeline lightweight.
+
+---
+
+## 3. Conversion Rate Calculation
+
+### Options Considered
+
+* Complex session graphs
+* Time-window matching
+
+### AI Suggestion
+
+Use session graph correlation.
+
+### Final Decision
+
+5-minute look-back matching.
+
+### Why
+
+The challenge dataset provides anonymous POS transactions without customer IDs.
+
+A simple time-based correlation between billing-zone activity and transaction timestamps was easier to implement, easier to explain, and produced meaningful conversion metrics without introducing unnecessary complexity.

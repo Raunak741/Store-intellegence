@@ -1,6 +1,3 @@
-# PROMPT: "Write a high-coverage FastAPI pytest block for a store metrics calculation engine. 
-# Enforce mock event injections for store conversions and ensure it returns correct JSON structures."
-# CHANGES MADE: Updated lowercase list typings to ensure compatibility with Python 3.13 context.
 
 import pytest
 from app.ingestion import DB_EVENTS, process_batch
@@ -9,19 +6,16 @@ from app.models import StoreEvent
 from datetime import datetime
 
 @pytest.fixture(autouse=True)
-def clear_state():
-    """Cleans memory maps prior to executing testing validation loops."""
+def clear_state(): 
     DB_EVENTS.clear()
 
-def test_calculate_live_metrics_empty_store():
-    """Validates that zero-traffic stores degrade gracefully without throwing exceptions."""
+def test_calculate_live_metrics_empty_store(): 
     result = calculate_live_metrics("STORE_BLR_002")
     assert result["unique_visitors"] == 0
     assert result["conversion_rate"] == 0.0
     assert result["data_confidence"] == "LOW"
 
-def test_calculate_live_metrics_with_traffic():
-    """Validates metrics calculation when live traffic is processed."""
+def test_calculate_live_metrics_with_traffic(): 
     mock_event = StoreEvent(
         event_id="uuid-unique-111",
         store_id="STORE_BLR_002",
@@ -37,4 +31,4 @@ def test_calculate_live_metrics_with_traffic():
     result = calculate_live_metrics("STORE_BLR_002")
     
     assert result["unique_visitors"] == 1
-    assert result["data_confidence"] == "LOW"  # Low confidence because total samples < 20
+    assert result["data_confidence"] == "LOW"  

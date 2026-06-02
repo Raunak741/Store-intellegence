@@ -16,41 +16,32 @@ def compute_conversion_funnel(store_id: str) -> dict:
         }
 
     df = pd.DataFrame(events)
-
-    # Session unit = unique visitor_id (re-entries must not double-count)
-    # ENTRY events mark the start of a session
+ 
     entries = int(df[df["event_type"] == "ENTRY"]["visitor_id"].nunique())
-
-    # Zone visits: visitors who entered any named zone (ZONE_ENTER or ZONE_DWELL)
+ 
     zone_visits = int(
         df[df["event_type"].isin(["ZONE_ENTER", "ZONE_DWELL"])]["visitor_id"].nunique()
     )
-
-    # Billing queue: visitors who joined the billing queue at least once
+ 
     queue = int(df[df["event_type"] == "BILLING_QUEUE_JOIN"]["visitor_id"].nunique())
-
-    # Purchases: derived from POS correlation (unique converted visitor sessions)
+ 
     unique_visitors, conversion_rate = calculate_conversion_metrics(store_id)
 
-    # FIX: purchases = converted visitors out of total unique visitors.
-    # Use unique_visitors from POS correlation (most accurate count).
-    # Fallback to entry count when POS data unavailable.
+    
     if unique_visitors > 0:
         purchases = int(round(unique_visitors * conversion_rate))
     elif entries > 0:
         purchases = int(round(entries * conversion_rate))
     else:
         purchases = 0
-
-    # Purchases cannot exceed the billing queue size (you can't buy without queuing)
+ 
     purchases = min(purchases, queue) if queue > 0 else purchases
 
     def drop_off_pct(current: int, previous: int) -> str:
         if previous <= 0:
             return "0.0%"
         pct = round((1 - current / previous) * 100, 1)
-        # Clamp to [0, 100] — negative drop-off means more visitors at next stage
-        # than previous (can happen with multi-camera dedup lag); cap at 0
+         
         return f"{max(0.0, pct)}%"
 
     return {

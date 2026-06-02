@@ -12,8 +12,7 @@ import app.metrics as metrics
 import app.funnel as funnel
 import app.anomalies as anomalies
 import app.health as health
-
-# ── Structured logging setup ───────────────────────────────────────────────────
+ 
 structlog.configure(
     processors=[
         structlog.stdlib.add_log_level,
@@ -32,8 +31,7 @@ app = FastAPI(
 )
 templates = Jinja2Templates(directory="templates")
 
-
-# ── Middleware: structured request logging ─────────────────────────────────────
+ 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     trace_id = str(uuid.uuid4())
@@ -52,9 +50,7 @@ async def log_requests(request: Request, call_next):
         latency_ms=latency_ms,
     )
     return response
-
-
-# ── Exception handlers ─────────────────────────────────────────────────────────
+ 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     logger.warning(
@@ -85,15 +81,13 @@ async def generic_exception_handler(request: Request, exc: Exception):
         },
     )
 
-
-# ── Startup ────────────────────────────────────────────────────────────────────
+ 
 @app.on_event("startup")
 async def startup_event():
     ingest.load_pos_transactions("data/pos_transactions.csv")
     logger.info("startup", status="ready", pos_transactions=len(ingest.POS_REGISTRY))
 
-
-# ── Endpoints ──────────────────────────────────────────────────────────────────
+ 
 @app.post("/events/ingest", status_code=status.HTTP_200_OK)
 async def ingest_events(request: Request, events: list[StoreEvent]):
     """

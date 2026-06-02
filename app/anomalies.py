@@ -13,13 +13,7 @@ def detect_active_anomalies(store_id: str) -> list[dict]:
     df = pd.DataFrame(events)
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
     latest_event_time = df["timestamp"].max()
-
-    # ── 1. DEAD ZONE Anomaly ──────────────────────────────────────────────────
-    # FIX: The pipeline replays video with historical timestamps (e.g. April 2026).
-    # Comparing datetime.now() against those timestamps would ALWAYS fire DEAD_ZONE.
-    # Instead: check whether the gap between the LATEST and SECOND-LATEST distinct
-    # event timestamps exceeds 30 minutes. This detects a genuine dead period in
-    # the stream regardless of wall-clock offset.
+ 
     sorted_times = df["timestamp"].drop_duplicates().sort_values()
     if len(sorted_times) >= 2:
         # Check the gap between the last two unique event timestamps
@@ -37,10 +31,9 @@ def detect_active_anomalies(store_id: str) -> list[dict]:
                 }
             )
     elif len(sorted_times) == 1:
-        # Only one event ever — treat the whole session as a potential dead zone
-        pass  # Not enough data to conclude dead zone
-
-    # ── 2. BILLING QUEUE SPIKE Anomaly ───────────────────────────────────────
+         
+        pass   
+ 
     billing_events = df[df["zone_id"] == "BILLING"]
     if not billing_events.empty:
         latest_billing_time = billing_events["timestamp"].max()
@@ -59,12 +52,7 @@ def detect_active_anomalies(store_id: str) -> list[dict]:
                         "Deploy store backup staff to Billing Counters immediately."
                     ),
                 }
-            )
-
-    # ── 3. CONVERSION DROP Anomaly ────────────────────────────────────────────
-    # Without 7-day historical data in the in-memory store, we approximate using
-    # a rule-of-thumb: if conversion_rate < 0.05 (5%) and there are enough visitors
-    # to be statistically meaningful, flag it.
+            ) 
     unique_visitors, conversion_rate = calculate_conversion_metrics(store_id)
     if unique_visitors >= 10 and conversion_rate < 0.05:
         anomalies.append(

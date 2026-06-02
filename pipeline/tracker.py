@@ -1,36 +1,4 @@
-"""
-tracker.py — Re-ID and visitor session management
-
-Handles the hardest detection edge cases:
-  - Re-entry: same physical person detected after a prior EXIT
-  - Group entry: multiple people entering together counted individually
-  - Cross-camera deduplication: same person not double-counted across camera feeds
-
-Re-ID Strategy
---------------
-We use a lightweight bounding-box IOU + centroid distance approach, which is
-sufficient for retail CCTV where:
-  - Camera positions are fixed
-  - People move at walking speed
-  - Track IDs from YOLO ByteTrack are stable within a single camera session
-
-For production with multiple cameras, appearance embeddings (OSNet / torchreid)
-would replace the IOU matching. The interface is designed to swap this in.
-
-Session Lifecycle
------------------
-ENTRY  -> visitor enters frame from entry direction
-           visitor_state created, ENTRY event emitted
-DWELL  -> visitor stays in zone for 30+ seconds
-           ZONE_DWELL emitted every 30s
-ZONE_ENTER/EXIT -> visitor crosses zone boundary
-EXIT   -> visitor disappears from all cameras for > exit_timeout seconds
-           visitor_state moved to exited_visitors
-REENTRY -> visitor_id reappears after EXIT
-           REENTRY event emitted, same visitor_id preserved
-
-Author: Apex Retail Detection Pipeline
-"""
+ 
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -61,22 +29,7 @@ class ExitedVisitor:
 
 
 class VisitorTracker:
-    """
-    Maintains visitor state across frames for a single camera feed.
-
-    Parameters
-    ----------
-    exit_timeout_secs : int
-        How many seconds a track must be absent before emitting EXIT.
-        Default 10s — calibrated for 15fps retail footage.
-    reentry_window_secs : int
-        How long after EXIT to watch for re-entry by the same person.
-        Default 300s (5 minutes) — covers typical browse-and-return behaviour.
-    iou_threshold : float
-        Minimum IOU between last known box and new detection to consider
-        them the same person on re-entry. Default 0.25.
-    """
-
+     
     def __init__(
         self,
         exit_timeout_secs: int = 10,
@@ -86,20 +39,16 @@ class VisitorTracker:
         self.exit_timeout = timedelta(seconds=exit_timeout_secs)
         self.reentry_window = timedelta(seconds=reentry_window_secs)
         self.iou_threshold = iou_threshold
-
-        # Active visitors currently in frame
+ 
         self.active: dict[str, VisitorState] = {}
-
-        # track_id -> visitor_id mapping (persists while track is alive)
+ 
         self.track_to_visitor: dict[int, str] = {}
-
-        # Visitors who have exited — held for REENTRY detection
+ 
         self.exited: dict[str, ExitedVisitor] = {}
-
-        # Auto-increment for generating unique visitor tokens
+ 
         self._visitor_counter = 0
 
-    # ── Public API ────────────────────────────────────────────────────────────
+     
 
     def get_or_create_visitor(
         self,
@@ -109,29 +58,18 @@ class VisitorTracker:
         current_time: datetime,
         is_staff: bool,
     ) -> tuple[str, str]:
-        """
-        Returns (visitor_id, event_type_to_emit).
-
-        event_type is one of:
-          "ENTRY"              — new visitor, first appearance
-          "REENTRY"            — known visitor returning after EXIT
-          "BILLING_QUEUE_JOIN" — first appearance in billing zone
-          None                 — visitor already tracked, no new event needed
-        """
-        # Known active track
+          
         if track_id in self.track_to_visitor:
             visitor_id = self.track_to_visitor[track_id]
             if visitor_id in self.active:
                 self.active[visitor_id].last_seen = current_time
                 self.active[visitor_id].last_box = box
             return visitor_id, None
-
-        # New track_id — check if it matches an exited visitor (REENTRY)
+ 
         reentry_match = self._find_reentry_match(box, current_time)
         if reentry_match and not is_staff:
             visitor_id = reentry_match.visitor_id
-            self.track_to_visitor[track_id] = visitor_id
-            # Restore as active
+            self.track_to_visitor[track_id] = visitor_id 
             self.active[visitor_id] = VisitorState(
                 visitor_id=visitor_id,
                 track_id=track_id,
@@ -144,8 +82,7 @@ class VisitorTracker:
             )
             del self.exited[visitor_id]
             return visitor_id, "REENTRY"
-
-        # Completely new visitor
+ 
         visitor_id = self._new_visitor_id()
         self.track_to_visitor[track_id] = visitor_id
         self.active[visitor_id] = VisitorState(
@@ -188,11 +125,7 @@ class VisitorTracker:
     def collect_exits(
         self, current_frame_ids: set[str], current_time: datetime
     ) -> list[VisitorState]:
-        """
-        Returns states for visitors who have been absent long enough to emit EXIT.
-        Moves them to the exited pool for REENTRY tracking.
-        Purges exited visitors whose reentry window has closed.
-        """
+         
         exits = []
         to_remove = []
 
@@ -213,8 +146,7 @@ class VisitorTracker:
                     seq=state.seq,
                     last_box=state.last_box,
                 )
-
-        # Purge stale exited entries
+ 
         stale = [
             vid
             for vid, ex in self.exited.items()
@@ -224,8 +156,7 @@ class VisitorTracker:
             del self.exited[vid]
 
         return exits
-
-    # ── Private helpers ───────────────────────────────────────────────────────
+ 
 
     def _new_visitor_id(self) -> str:
         self._visitor_counter += 1
@@ -234,15 +165,7 @@ class VisitorTracker:
     def _find_reentry_match(
         self, new_box: list, current_time: datetime
     ) -> Optional[ExitedVisitor]:
-        """
-        Finds the best matching exited visitor for a new detection using
-        bounding box IOU. Returns None if no match above threshold.
-
-        In production this would be augmented with appearance embeddings.
-        For the retail CCTV scenario, IOU matching works well because:
-          - Entry points are fixed (same doorway = similar bbox position)
-          - Retail dwell time means re-entry usually happens from same direction
-        """
+         
         best_match = None
         best_iou = self.iou_threshold  # minimum to qualify
 
@@ -258,8 +181,7 @@ class VisitorTracker:
 
         return best_match
 
-
-# ── Geometry helpers ──────────────────────────────────────────────────────────
+ 
 
 def _compute_iou(box_a: list, box_b: list) -> float:
     """

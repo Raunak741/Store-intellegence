@@ -19,10 +19,7 @@ def check_status() -> dict:
 
     df = pd.DataFrame(DB_EVENTS.values())
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
-
-    # FIX: compare each store's latest event against WALL CLOCK, not against
-    # other stores. If all stores are stale, the old code reported them all
-    # as ACTIVE (lag = 0). Now we correctly flag them all as STALE.
+ 
     now_utc = datetime.now(timezone.utc)
 
     for store_id in df["store_id"].unique():
