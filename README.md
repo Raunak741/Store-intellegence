@@ -1,4 +1,4 @@
-# 🏪 Apex Retail Store Intelligence API
+# 🏪 Purplle Intelligence API
 
 An end-to-end computer vision pipeline and production-ready REST API that transforms raw CCTV footage into actionable offline retail analytics.
 
