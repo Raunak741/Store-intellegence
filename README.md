@@ -1,7 +1,7 @@
 # Apex Retail Store Intelligence
 
 ## Setup
-git clone https://github.com/YOUR_USERNAME/store-intelligence.git
+git clone https://github.com/Raunak741/Store-intelligence.git
 cd store-intelligence
 docker compose up --build
 
