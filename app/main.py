@@ -120,6 +120,22 @@ async def ingest_events(request: Request, events: list[StoreEvent]):
     return {"status": "success", "ingested": success_count}
 
 
+@app.delete("/stores/{store_id}/events", status_code=status.HTTP_200_OK)
+async def reset_store_events(request: Request, store_id: str):
+    """
+    Clear in-memory events for one store before re-processing a recording.
+    This keeps repeated demo runs from stacking stale visitor IDs.
+    """
+    deleted = ingest.reset_store_events(store_id)
+    logger.info(
+        "reset_store_events",
+        trace_id=getattr(request.state, "trace_id", "unknown"),
+        store_id=store_id,
+        deleted=deleted,
+    )
+    return {"status": "success", "store_id": store_id, "deleted": deleted}
+
+
 @app.get("/stores/{store_id}/metrics")
 async def get_store_metrics(store_id: str):
     """

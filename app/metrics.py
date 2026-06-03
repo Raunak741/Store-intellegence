@@ -3,11 +3,48 @@ import pandas as pd
 from datetime import timedelta
 
 
+LIVE_WINDOW = timedelta(minutes=5)
+
+
+def _session_seq(metadata) -> int:
+    if isinstance(metadata, dict):
+        try:
+            return int(metadata.get("session_seq", 0))
+        except (TypeError, ValueError):
+            return 0
+    return 0
+
+
+def _latest_events_per_visitor(df: pd.DataFrame) -> pd.DataFrame:
+    if df.empty:
+        return df
+
+    ordered = df.copy()
+    if "metadata" in ordered:
+        ordered["_session_seq"] = ordered["metadata"].apply(_session_seq)
+    else:
+        ordered["_session_seq"] = 0
+
+    return (
+        ordered.sort_values(["timestamp", "visitor_id", "_session_seq"])
+        .groupby("visitor_id", as_index=False)
+        .tail(1)
+    )
+
+
+def _store_visitor_ids(df: pd.DataFrame) -> set:
+    session_events = df[df["event_type"].isin(["ENTRY", "REENTRY"])]
+    if session_events.empty:
+        return set(df["visitor_id"])
+    return set(session_events["visitor_id"])
+
+
 def calculate_live_metrics(store_id: str) -> dict:
     events = [e for e in DB_EVENTS.values() if e["store_id"] == store_id and not e["is_staff"]]
     if not events:
         return {
             "unique_visitors": 0,
+            "current_occupancy": 0,
             "conversion_rate": 0.0,
             "data_confidence": "LOW",
             "avg_dwell_per_zone": {},
@@ -17,7 +54,17 @@ def calculate_live_metrics(store_id: str) -> dict:
 
     df = pd.DataFrame(events)
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
-    unique_visitors = int(df["visitor_id"].nunique())
+    store_visitor_ids = _store_visitor_ids(df)
+    unique_visitors = len(store_visitor_ids)
+
+    latest_time = df["timestamp"].max()
+    live_cutoff = latest_time - LIVE_WINDOW
+    latest_by_visitor = _latest_events_per_visitor(df)
+    active_visitors = latest_by_visitor[
+        (latest_by_visitor["timestamp"] >= live_cutoff)
+        & (latest_by_visitor["event_type"] != "EXIT")
+    ]
+    current_occupancy = int(active_visitors["visitor_id"].nunique())
  
     total_unique_from_pos, conversion_rate = calculate_conversion_metrics(store_id)
     
@@ -31,11 +78,8 @@ def calculate_live_metrics(store_id: str) -> dict:
         else {}
     ) 
     
-    latest_time = df["timestamp"].max()
-    live_window = latest_time - timedelta(minutes=5)
-    recent_events = df[df["timestamp"] >= live_window]
     queue_depth = int(
-        recent_events[recent_events["event_type"] == "BILLING_QUEUE_JOIN"]["visitor_id"].nunique()
+        active_visitors[active_visitors["zone_id"] == "BILLING"]["visitor_id"].nunique()
     )
  
     queue_joins = int(df[df["event_type"] == "BILLING_QUEUE_JOIN"]["visitor_id"].nunique())
@@ -47,6 +91,7 @@ def calculate_live_metrics(store_id: str) -> dict:
 
     return {
         "unique_visitors": unique_visitors,
+        "current_occupancy": current_occupancy,
         "conversion_rate": conversion_rate,
         "data_confidence": "LOW" if unique_visitors < 20 else "HIGH",
         "avg_dwell_per_zone": avg_dwell,

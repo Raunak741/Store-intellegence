@@ -68,8 +68,11 @@ The detection layer uses YOLOv8 and multi-object tracking to generate behavioral
 Run a video through the pipeline:
 
 ```bash
-python pipeline/detect.py "videos/CAM_2.mp4" STORE_BLR_002 CAM_BILLING_05
+python pipeline/detect.py --reset "videos/CAM 2.mp4" STORE_BLR_002 CAM_BILLING_05
 ```
+
+Use `--reset` when re-processing the same recording so the in-memory dashboard
+does not include visitor IDs from earlier demo runs.
 
 ### Arguments
 

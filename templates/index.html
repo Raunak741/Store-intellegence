@@ -10,6 +10,7 @@
         .card { background: #1e293b; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
         h2 { color: #38bdf8; margin-top: 0; }
         .metric-value { font-size: 2.5rem; font-weight: bold; color: #f1f5f9; }
+        .submetric { margin-top: 8px; color: #94a3b8; font-size: 0.95rem; }
     </style>
 </head>
 <body>
@@ -18,8 +19,9 @@
     
     <div class="grid">
         <div class="card">
-            <h2>Store Capacity Status</h2>
+            <h2>People In Store</h2>
             <div id="visitor-count" class="metric-value">Loading...</div>
+            <div id="visitor-total" class="submetric">Total visitors: Loading...</div>
         </div>
         <div class="card">
             <h2>Conversion Rate Balance</h2>
@@ -36,7 +38,8 @@
             try {
                 const res = await fetch('/stores/STORE_BLR_002/metrics');
                 const data = await res.json();
-                document.getElementById('visitor-count').innerText = data.unique_visitors;
+                document.getElementById('visitor-count').innerText = data.current_occupancy ?? data.unique_visitors;
+                document.getElementById('visitor-total').innerText = "Total visitors: " + data.unique_visitors;
                 document.getElementById('conversion-rate').innerText = (data.conversion_rate * 100).toFixed(1) + "%";
                 
                 const anomRes = await fetch('/stores/STORE_BLR_002/anomalies');

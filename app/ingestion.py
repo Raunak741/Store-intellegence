@@ -26,6 +26,18 @@ def process_batch(events: List[Any]) -> Tuple[int, List[Dict[str, Any]]]:
     return success_count, errors
 
 
+def reset_store_events(store_id: str) -> int:
+    """Remove all in-memory events for one store and return the delete count."""
+    event_ids = [
+        event_id
+        for event_id, event in DB_EVENTS.items()
+        if event.get("store_id") == store_id
+    ]
+    for event_id in event_ids:
+        del DB_EVENTS[event_id]
+    return len(event_ids)
+
+
 def load_pos_transactions(csv_path: str) -> None:
     """Loads and formats the offline store transaction registry."""
     try:
@@ -51,7 +63,10 @@ def calculate_conversion_metrics(store_id: str) -> Tuple[int, float]:
         return 0, 0.0
 
     df_events = pd.DataFrame(store_events)
-    unique_visitors = int(df_events["visitor_id"].nunique())
+    session_events = df_events[df_events["event_type"].isin(["ENTRY", "REENTRY"])]
+    visitor_source = session_events if not session_events.empty else df_events
+    valid_visitor_ids = set(visitor_source["visitor_id"])
+    unique_visitors = len(valid_visitor_ids)
     if unique_visitors == 0:
         return 0, 0.0
 
@@ -75,7 +90,8 @@ def calculate_conversion_metrics(store_id: str) -> Tuple[int, float]:
  
         mask = (billing_events["timestamp"] >= window_start) & (billing_events["timestamp"] <= txn_time)
         for vid in billing_events.loc[mask, "visitor_id"]:
-            converted_sessions.add(vid)
+            if vid in valid_visitor_ids or session_events.empty:
+                converted_sessions.add(vid)
 
     conversion_rate = len(converted_sessions) / unique_visitors
     return unique_visitors, round(conversion_rate, 4)
