@@ -3,8 +3,7 @@ import os
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Tuple, List
-
-# Dynamically find the project root directory
+ 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JSONL_PATH = os.path.join(BASE_DIR, "data", "sample_events.jsonl")
 
@@ -21,8 +20,7 @@ def load_events():
             
             try:
                 event = json.loads(clean_line)
-                
-                # Evaluation Check: Staff Exclusion Logic
+                 
                 if event.get("is_staff"):
                     continue
                     
@@ -33,8 +31,7 @@ def load_events():
 
 if __name__ == "__main__":
     load_events()
-
-# In-memory storage components for fast lookups
+ 
 DB_EVENTS: Dict[str, Dict[str, Any]] = {}
 POS_REGISTRY: List[Dict[str, Any]] = []
 
@@ -42,31 +39,25 @@ def process_batch(events: List[Any]) -> Tuple[int, List[Dict[str, Any]]]:
     """Processes batch inputs, validates incoming fields, writes to JSONL log, and enforces entry idempotency."""
     success_count = 0
     errors = []
-
-    # NEW: Ensure the data directory exists before trying to write
+ 
     os.makedirs(os.path.dirname(JSONL_PATH), exist_ok=True)
-
-    # NEW: Open the file in append mode ('a') with buffering=1 for instant live-writing
+ 
     with open(JSONL_PATH, "a", buffering=1) as log_file:
         for event in events:
             try:
                 if event.event_id in DB_EVENTS:
                     success_count += 1
                     continue   
-
-                # Generate a clean dictionary from the Pydantic model
+ 
                 event_dict = event.model_dump()
-                
-                # NEW: Convert the event to a JSON string (safely handling datetimes)
+                 
                 if hasattr(event, "model_dump_json"):
                     json_str = event.model_dump_json()
                 else:
                     json_str = json.dumps(event_dict, default=str)
-                
-                # NEW: Write the new event as a single line to the JSONL file
+                 
                 log_file.write(json_str + "\n")
-
-                # Store in-memory for analytics and dashboards
+ 
                 DB_EVENTS[event.event_id] = event_dict
                 success_count += 1
             except Exception as e:
@@ -89,8 +80,7 @@ def reset_store_events(store_id: str) -> int:
 
 def load_pos_transactions(csv_path: str) -> None:
     """Loads and formats the offline store transaction registry."""
-    try:
-        # Resolve full path to avoid Docker relative pathing issues
+    try: 
         full_path = os.path.join(BASE_DIR, csv_path)
         df = pd.read_csv(full_path) 
         df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
